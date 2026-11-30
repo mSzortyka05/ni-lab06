@@ -1,3 +1,5 @@
+import sys
+
 from src.manager import Manager
 from src.models import Parameters
 
@@ -63,11 +65,67 @@ def display_tenants(manager):
                 print(f"      • {format_currency(transfer.amount_pln):>15}  Date: {transfer.date}  Period: {month_year}")
 
 
-if __name__ == '__main__':
-    parameters = Parameters()
-    manager = Manager(parameters)
+def display_settlement(manager, apartment_key: str, year: int, month: int) -> int:
+    summary = manager.get_apartment_financial_summary(apartment_key, year, month)
+    if summary is None:
+        print(f"Error: apartment '{apartment_key}' was not found.", file=sys.stderr)
+        return 1
 
-    display_apartments(manager)
-    display_tenants(manager)
-    
-    print(f"\n{'=' * 70}\n")
+    tenant_settlements = manager.get_tenant_payment_statuses(
+        apartment_key, year, month
+    )
+    if tenant_settlements is None:
+        print(f"Error: apartment '{apartment_key}' was not found.", file=sys.stderr)
+        return 1
+
+    print_section_header(f"SETTLEMENT: {apartment_key}, {month}/{year}")
+    print(f"Total costs: {format_currency(summary.total_due_pln)}")
+    print(f"Total transfers: {format_currency(summary.total_transfers_pln)}")
+    print(f"Balance: {format_currency(summary.balance_pln)}")
+
+    print_subsection_header("Tenant settlements")
+    for settlement in tenant_settlements:
+        print(
+            f"   {settlement.tenant}: "
+            f"due {format_currency(settlement.total_due_pln)}, "
+            f"paid {format_currency(settlement.total_transfers_pln)}, "
+            f"balance {format_currency(settlement.balance_pln)}, "
+            f"status {settlement.payment_status}"
+        )
+    return 0
+
+
+def main() -> int:
+    arguments = sys.argv[1:]
+
+    if not arguments:
+        manager = Manager(Parameters())
+        display_apartments(manager)
+        display_tenants(manager)
+        print(f"\n{'=' * 70}\n")
+        return 0
+
+    if len(arguments) != 3:
+        print(
+            "Usage: python main.py <apartment_key> <year> <month>",
+            file=sys.stderr,
+        )
+        return 2
+
+    apartment_key, year_argument, month_argument = arguments
+    try:
+        year = int(year_argument)
+        month = int(month_argument)
+    except ValueError as error:
+        print(f"Error: year and month must be integers ({error}).", file=sys.stderr)
+        return 2
+    try:
+        manager = Manager(Parameters())
+        return display_settlement(manager, apartment_key, year, month)
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

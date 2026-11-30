@@ -101,3 +101,11 @@ class TenantSettlement(BaseModel):
     total_due_pln: float
     total_transfers_pln: float = 0.0
     balance_pln: float = 0.0
+
+    @property
+    def payment_status(self) -> str:
+        if self.total_transfers_pln >= self.total_due_pln:
+            return 'paid'
+        if self.total_transfers_pln > 0:
+            return 'partially_paid'
+        return 'unpaid'

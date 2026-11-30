@@ -70,5 +70,82 @@ class Manager:
                 total_due_pln=apartment_settlement.total_due_pln / len(tenants_in_apartment)
             )
         for tenant in tenants_in_apartment ] 
-    
+
+    def get_tenant_payment_statuses(
+        self, apartment_key: str, year: int, month: int
+    ) -> List[TenantSettlement] | None:
+        apartment_settlement = self.get_settlement(apartment_key, year, month)
+        if apartment_settlement is None:
+            return None
+
+        tenant_settlements = self.create_tenants_settlements(apartment_settlement)
+        if tenant_settlements is None:
+            return None
+
+        tenants_in_apartment = [
+            (tenant_key, tenant)
+            for tenant_key, tenant in self.tenants.items()
+            if tenant.apartment == apartment_key
+        ]
+        for (tenant_key, _), tenant_settlement in zip(
+            tenants_in_apartment, tenant_settlements
+        ):
+            tenant_settlement.total_transfers_pln = sum(
+                transfer.amount_pln
+                for transfer in self.transfers
+                if transfer.tenant == tenant_key
+                and transfer.settlement_year == year
+                and transfer.settlement_month == month
+            )
+            tenant_settlement.balance_pln = (
+                tenant_settlement.total_due_pln
+                - tenant_settlement.total_transfers_pln
+            )
+
+        return tenant_settlements
+
+    def get_apartment_financial_summary(
+        self, apartment_key: str, year: int, month: int
+    ) -> ApartmentSettlement | None:
+        apartment_settlement = self.get_settlement(apartment_key, year, month)
+        if apartment_settlement is None:
+            return None
+
+        tenant_settlements = self.get_tenant_payment_statuses(
+            apartment_key, year, month
+        )
+        if tenant_settlements is None:
+            return None
+
+        apartment_settlement.total_transfers_pln = sum(
+            settlement.total_transfers_pln for settlement in tenant_settlements
+        )
+        apartment_settlement.balance_pln = (
+            apartment_settlement.total_due_pln
+            - apartment_settlement.total_transfers_pln
+        )
+        return apartment_settlement
+
+    def get_debtors(
+        self, apartment_key: str, month: int, year: int
+    ) -> List[Tenant] | None:
+        if month < 1 or month > 12:
+            raise ValueError("Month must be between 1 and 12")
+        if apartment_key not in self.apartments:
+            return None
+
+        debtors = []
+        for tenant_key, tenant in self.tenants.items():
+            if tenant.apartment != apartment_key:
+                continue
+            total_transfers = sum(
+                transfer.amount_pln
+                for transfer in self.transfers
+                if transfer.tenant == tenant_key
+                and transfer.settlement_year == year
+                and transfer.settlement_month == month
+            )
+            if total_transfers < tenant.rent_pln:
+                debtors.append(tenant)
+        return debtors
     
